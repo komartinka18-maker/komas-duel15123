@@ -1,0 +1,313 @@
+-- Koma Hub Roblox Script
+-- UI és funkciók egyben, billentyűzetes váltással
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Player = Players.LocalPlayer
+local Character = Player.Character or Player.CharacterAdded:Wait()
+local HumanoidRootPart = Character:WaitForChild("HumanoidRootPart")
+local Humanoid = Character:WaitForChild("Humanoid")
+
+-- CONFIGURATION
+
+local UI_BACKGROUND_COLOR = Color3.new(0.05, 0.05, 0.05) -- sötét háttér
+local UI_BORDER_COLOR = Color3.fromRGB(140, 50, 255) -- neon lila szegély
+local ICON_BG_COLOR = Color3.fromRGB(140, 50, 255)
+local ICON_TEXT_COLOR = Color3.new(1, 1, 1)
+
+local FUNCTION_KEYS = {
+    SpeedBoost = Enum.KeyCode.V,
+    SpinBot = Enum.KeyCode.X,
+    AutoSteal = Enum.KeyCode.N,
+    AntiRagdoll = Enum.KeyCode.Q
+}
+
+local Enabled = {
+    SpeedBoost = false,
+    SpinBot = false,
+    AutoSteal = false,
+    AntiRagdoll = false
+}
+
+-- FUNKCIÓK ÉRTÉKEI
+
+local SpeedBoostValue = 40 -- sebesség szorzó
+local SpinSpeedValue = 30 -- forgás sebessége
+local ProximityDistance = 40 -- interakciós távolság
+
+-- UI LÉTREHOZÁSA
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "KomaHub"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = Player:WaitForChild("PlayerGui")
+
+-- Fő konténer
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 320, 0, 280)
+MainFrame.Position = UDim2.new(0, 50, 0, 50)
+MainFrame.BackgroundColor3 = UI_BACKGROUND_COLOR
+MainFrame.BorderColor3 = UI_BORDER_COLOR
+MainFrame.BorderSizePixel = 3
+MainFrame.Parent = ScreenGui
+MainFrame.AnchorPoint = Vector2.new(0,0)
+MainFrame.ClipsDescendants = true
+MainFrame.Name = "MainFrame"
+
+-- Lekerekített sarkok
+local UICornerMain = Instance.new("UICorner")
+UICornerMain.CornerRadius = UDim.new(0, 8)
+UICornerMain.Parent = MainFrame
+
+-- Bal oldali függőleges ikon sáv
+local IconBar = Instance.new("Frame")
+IconBar.Size = UDim2.new(0, 50, 1, 0)
+IconBar.Position = UDim2.new(0, 0, 0, 0)
+IconBar.BackgroundColor3 = UI_BACKGROUND_COLOR
+IconBar.BorderColor3 = UI_BORDER_COLOR
+IconBar.BorderSizePixel = 2
+IconBar.Parent = MainFrame
+
+local UICornerIconBar = Instance.new("UICorner")
+UICornerIconBar.CornerRadius = UDim.new(0, 8)
+UICornerIconBar.Parent = IconBar
+
+-- Ikonok (V, X, N, Q)
+local icons = {
+    {Name = "SpeedBoost", Key = "V"},
+    {Name = "SpinBot", Key = "X"},
+    {Name = "AutoSteal", Key = "N"},
+    {Name = "AntiRagdoll", Key = "Q"}
+}
+
+for i, iconData in ipairs(icons) do
+    local iconButton = Instance.new("TextButton")
+    iconButton.Size = UDim2.new(1, -10, 0, 50)
+    iconButton.Position = UDim2.new(0, 5, 0, 10 + (i-1)*60)
+    iconButton.BackgroundColor3 = ICON_BG_COLOR
+    iconButton.TextColor3 = ICON_TEXT_COLOR
+    iconButton.Text = iconData.Key
+    iconButton.Font = Enum.Font.GothamBold
+    iconButton.TextScaled = true
+    iconButton.Name = "Icon_" .. iconData.Name
+    iconButton.Parent = IconBar
+
+    local iconUICorner = Instance.new("UICorner")
+    iconUICorner.CornerRadius = UDim.new(0, 6)
+    iconUICorner.Parent = iconButton
+
+    -- Gomb kattintás váltás
+    iconButton.MouseButton1Click:Connect(function()
+        Enabled[iconData.Name] = not Enabled[iconData.Name]
+        updateToggleSwitches()
+    end)
+end
+
+-- Jobb oldali kapcsolók a funkciókhoz
+
+local SwitchFrame = Instance.new("Frame")
+SwitchFrame.Size = UDim2.new(1, -60, 1, -20)
+SwitchFrame.Position = UDim2.new(0, 60, 0, 10)
+SwitchFrame.BackgroundTransparency = 1
+SwitchFrame.Parent = MainFrame
+
+local function createToggle(name, posY, text)
+    local container = Instance.new("Frame")
+    container.Size = UDim2.new(1, -10, 0, 40)
+    container.Position = UDim2.new(0, 5, 0, posY)
+    container.BackgroundTransparency = 1
+    container.Parent = SwitchFrame
+
+    local label = Instance.new("TextLabel")
+    label.Text = text
+    label.TextColor3 = ICON_TEXT_COLOR
+    label.Font = Enum.Font.GothamBold
+    label.TextSize = 16
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.BackgroundTransparency = 1
+    label.Size = UDim2.new(0.7, 0, 1, 0)
+    label.Parent = container
+
+    local toggle = Instance.new("TextButton")
+    toggle.Size = UDim2.new(0, 60, 0, 28)
+    toggle.Position = UDim2.new(1, -65, 0, 6)
+    toggle.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    toggle.Text = "OFF"
+    toggle.TextColor3 = Color3.fromRGB(180, 180, 180)
+    toggle.Font = Enum.Font.GothamBold
+    toggle.Parent = container
+
+    local toggleUICorner = Instance.new("UICorner")
+    toggleUICorner.CornerRadius = UDim.new(0, 6)
+    toggleUICorner.Parent = toggle
+
+    toggle.MouseButton1Click:Connect(function()
+        Enabled[name] = not Enabled[name]
+        updateToggleSwitches()
+    end)
+
+    return toggle
+end
+
+local toggles = {}
+toggles.SpeedBoost = createToggle("SpeedBoost", 10, "Speed Boost")
+toggles.SpinBot = createToggle("SpinBot", 60, "Spin Bot")
+toggles.AutoSteal = createToggle("AutoSteal", 110, "Auto Steal")
+toggles.AntiRagdoll = createToggle("AntiRagdoll", 160, "Anti Ragdoll")
+
+local function updateToggleSwitches()
+    for k, toggle in pairs(toggles) do
+        if Enabled[k] then
+            toggle.BackgroundColor3 = Color3.fromRGB(140, 50, 255)
+            toggle.Text = "ON"
+            toggle.TextColor3 = Color3.new(1,1,1)
+        else
+            toggle.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+            toggle.Text = "OFF"
+            toggle.TextColor3 = Color3.fromRGB(180, 180, 180)
+        end
+    end
+end
+updateToggleSwitches()
+
+-- *** FIZIKA ÉS FUNKCIÓK ***
+
+local SpinBodyAngularVelocity = nil
+
+-- Fal-detektálás funkció (raycast 2 stud távolságon belül akadály)
+
+local function isObstacleInDirection(direction, distance)
+    local origin = HumanoidRootPart.Position
+    local raycastParams = RaycastParams.new()
+    raycastParams.FilterDescendantsInstances = {Character}
+    raycastParams.FilterType = Enum.RaycastFilterType.Blacklist
+    local result = Workspace:Raycast(origin, direction.Unit * distance, raycastParams)
+    return result ~= nil
+end
+
+-- Mozgás SpeedBoost AssemblyLinearVelocity-vel, fal-detektálással
+
+local function applySpeedBoost()
+    local moveDir = Humanoid.MoveDirection
+    if moveDir.Magnitude > 0 then
+        if not isObstacleInDirection(moveDir, 2) then
+            local vel = moveDir.Unit * SpeedBoostValue
+            local currentVel = HumanoidRootPart.AssemblyLinearVelocity
+            HumanoidRootPart.AssemblyLinearVelocity = Vector3.new(vel.X, currentVel.Y, vel.Z)
+        else
+            -- akadály, ne mozduljon előre
+            local currentVel = HumanoidRootPart.AssemblyLinearVelocity
+            HumanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, currentVel.Y, 0)
+        end
+    else
+        local currentVel = HumanoidRootPart.AssemblyLinearVelocity
+        HumanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, currentVel.Y, 0)
+    end
+end
+
+-- Spin bot BodyAngularVelocity-vel Y tengelyen forgatás
+
+local function startSpinBot()
+    if SpinBodyAngularVelocity then return end
+    SpinBodyAngularVelocity = Instance.new("BodyAngularVelocity")
+    SpinBodyAngularVelocity.Name = "KomaSpinBot"
+    SpinBodyAngularVelocity.MaxTorque = Vector3.new(0, math.huge, 0)
+    SpinBodyAngularVelocity.AngularVelocity = Vector3.new(0, SpinSpeedValue, 0)
+    SpinBodyAngularVelocity.Parent = HumanoidRootPart
+end
+
+local function stopSpinBot()
+    if SpinBodyAngularVelocity then
+        SpinBodyAngularVelocity:Destroy()
+        SpinBodyAngularVelocity = nil
+    end
+end
+
+-- Automatikus ProximityPrompt és ClickDetector aktiválás
+
+local function autoInteract()
+    local origin = HumanoidRootPart.Position
+    -- ProximityPrompt-ok
+    for _, prompt in pairs(Workspace:GetDescendants()) do
+        if prompt:IsA("ProximityPrompt") then
+            local promptPos = prompt.Parent and prompt.Parent:IsA("BasePart") and prompt.Parent.Position or nil
+            if promptPos and (promptPos - origin).Magnitude <= ProximityDistance then
+                pcall(function()
+                    prompt:InputHoldBegin()
+                    wait(0.1)
+                    prompt:InputHoldEnd()
+                    prompt:Trigger()
+                end)
+            end
+        end
+    end
+    -- ClickDetector-ek
+    for _, clickDetector in pairs(Workspace:GetDescendants()) do
+        if clickDetector:IsA("ClickDetector") then
+            local parentPart = clickDetector.Parent
+            if parentPart and parentPart:IsA("BasePart") and (parentPart.Position - origin).Magnitude <= ProximityDistance then
+                pcall(function()
+                    clickDetector:FireClick(Player)
+                end)
+            end
+        end
+    end
+end
+
+-- Anti-Ragdoll stabilizátor
+
+local function stabilizeHumanoid()
+    local state = Humanoid:GetState()
+    if state == Enum.HumanoidStateType.Ragdoll or state == Enum.HumanoidStateType.FallingDown then
+        pcall(function()
+            Humanoid:ChangeState(Enum.HumanoidStateType.Running)
+        end)
+    end
+end
+
+-- Billentyűzet kezelő
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    for funcName, keyCode in pairs(FUNCTION_KEYS) do
+        if input.KeyCode == keyCode then
+            Enabled[funcName] = not Enabled[funcName]
+            updateToggleSwitches()
+        end
+    end
+end)
+
+-- Fő frissítő funkció RunService.Heartbeat-en
+
+RunService.Heartbeat:Connect(function()
+    pcall(function()
+        if Enabled.SpeedBoost then
+            applySpeedBoost()
+        else
+            -- Ha kikapcsoltuk, lassítsuk le a karaktert, hogy ne maradjon benne sebesség
+            local vel = HumanoidRootPart.AssemblyLinearVelocity
+            HumanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, vel.Y, 0)
+        end
+
+        if Enabled.SpinBot then
+            if not SpinBodyAngularVelocity then
+                startSpinBot()
+            end
+        else
+            if SpinBodyAngularVelocity then
+                stopSpinBot()
+            end
+        end
+
+        if Enabled.AutoSteal then
+            autoInteract()
+        end
+
+        if Enabled.AntiRagdoll then
+            stabilizeHumanoid()
+        end
+    end)
+end)
